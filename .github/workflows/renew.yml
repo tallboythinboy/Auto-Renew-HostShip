@@ -29,55 +29,7 @@ jobs:
         env:
           NODE_LINK: ${{ secrets.NODE_LINK }}
         run: |
-          set -e
-          if [ -z "$NODE_LINK" ]; then
-            echo "未设置 NODE_LINK，跳过代理，走本地网络"
-            exit 0
-          fi
-          echo "正在下载 sing-box..."
-          curl -fsSL -o sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.11.15/sing-box-1.11.15-linux-amd64.tar.gz
-          tar -xzf sing-box.tar.gz
-          mv sing-box-*/sing-box ./sing-box
-          chmod +x ./sing-box
-          echo "sing-box 版本: $(./sing-box version)"
-          python3 - << 'PY'
-          import os, json, subprocess, sys
-          try:
-              node_link = os.environ['NODE_LINK'].strip()
-              print('正在解析节点链接...')
-              result = subprocess.run(['./sing-box', 'tools', 'fetch', node_link], capture_output=True, text=True, timeout=30)
-              if result.returncode != 0:
-                  print(f"解析失败: {result.stderr}")
-                  sys.exit(1)
-              outbound = json.loads(result.stdout)
-              if isinstance(outbound, dict) and 'outbounds' in outbound:
-                  outbound = outbound['outbounds'][0]
-              outbound['tag'] = 'proxy'
-              config = {'log': {'level': 'info'}, 'inbounds': [{'type': 'mixed', 'tag': 'mixed-in', 'listen': '127.0.0.1', 'listen_port': 1080}], 'outbounds': [outbound, {'type': 'direct', 'tag': 'direct'}], 'route': {'final': 'proxy'}}
-              with open('config.json', 'w') as f:
-                  json.dump(config, f, indent=2)
-              print('sing-box 配置生成成功')
-          except Exception as e:
-              print(f"配置生成失败: {e}")
-              sys.exit(1)
-          PY
-          echo "启动 sing-box..."
-          ./sing-box run -c config.json > sing-box.log 2>&1 &
-          echo $! > sing-box.pid
-          sleep 3
-          if ! kill -0 $(cat sing-box.pid) 2>/dev/null; then
-            echo "sing-box 启动失败，日志:"
-            cat sing-box.log
-            exit 1
-          fi
-          echo "验证代理连接..."
-          if curl -s --max-time 10 -x socks5://127.0.0.1:1080 https://www.google.com -o /dev/null; then
-            echo "✅ 代理连接正常"
-          else
-            echo "❌ 代理连接失败，日志:"
-            cat sing-box.log
-            exit 1
-          fi
+          bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
 
       - name: 运行脚本
         env:
