@@ -26,9 +26,11 @@ m = re.search(r"汇总: 续期 (\S+) 已满 (\S*)", log)
 if m:
     lines.append("🔁 已续期: " + (m.group(1) if m.group(1) != "[]" else "无"))
     lines.append("📦 已满: " + (m.group(2) if m.group(2) not in ("", "[]") else "无"))
-m2 = re.search(r"到期 ([0-9]+ [A-Za-z]+)", log)
+m2 = re.search(r"- 到期\s*([0-9]+ [A-Za-z]+)", log)
 if m2:
     lines.append("📅 到期: " + m2.group(1))
+elif "已满跳过" in log:
+    lines.append("📅 已满 14 天上限")
 lines += ["—" * 12, "🕐 " + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())]
 
 msg = "\n".join(lines)
