@@ -16,18 +16,42 @@ PASSWORD = os.getenv("PASSWORD", "")
 BASE = "https://panel.host-ship.com"
 
 
-def click(sb, text):
+def click(sb, texts):
+    """texts: str or list of candidate labels (multilingual)."""
+    if isinstance(texts, str):
+        texts = [texts]
     for _ in range(10):
         ok = sb.execute_script(
-            "(function(t){const e=[...document.querySelectorAll('a,button')]"
-            ".find(x=>(x.innerText||'').trim().includes(t)&&x.getBoundingClientRect().width>0&&!x.disabled);"
-            "if(e){e.click();return true}return false})(" + json.dumps(text) + ")"
+            "(function(ts){const e=[...document.querySelectorAll('a,button,div[role=button]')]"
+            ".find(x=>ts.some(t=>(x.innerText||'').trim().includes(t))&&x.getBoundingClientRect().width>0&&!x.disabled);"
+            "if(e){e.click();return true}return false})(" + json.dumps(texts) + ")"
         )
-        log("点击", text, ok)
+        log("点击", texts, ok)
         if ok:
             return True
         sb.sleep(1)
     return False
+
+
+def read_state(sb):
+    """Current panel state, tolerant of the panel language (zh/en/de)."""
+    t = sb.get_text("body") or ""
+    full = "Maximum 14 days reached" in t or "maximale" in t.lower() or "已达上限" in t or "已满" in t
+    ok = ("已续期" in t) or ("增加了" in t) or ("verlängert" in t.lower()) or ("hinzugefügt" in t.lower()) or ("renewed" in t.lower())
+    return {"full": full, "renewed": ok, "csrf": "CSRF token mismatch" in t or "token mismatch" in t.lower(),
+            "text": t}
+
+
+def fix_csrf(sb):
+    """Re-sync the XSRF-TOKEN (panel rotates it after page loads) into the axios header."""
+    try:
+        sb.execute_script(
+            "(()=>{const m=document.cookie.match(/XSRF-TOKEN=([^;]+)/);"
+            "if(!m)return '';const v=decodeURIComponent(m[1]);"
+            "if(window.axios){window.axios.defaults.headers.common['X-XSRF-TOKEN']=v;}return v.length})()"
+        )
+    except Exception as e:
+        log("fix_csrf err", e)
 
 
 kwargs = dict(uc=True, headless=False, agent="desktop", locale_code="zh-CN",
@@ -73,6 +97,7 @@ with SB(**kwargs) as sb:
     log("登录后", sb.get_current_url())
     if "/auth/login" in sb.get_current_url():
         fail("登录失败，仍停在登录页（COOKIE 过期或用户名/密码/验证码失败）")
+    fix_csrf(sb)
 
     sb.open(f"{BASE}/")
     sb.sleep(3)
@@ -93,10 +118,11 @@ with SB(**kwargs) as sb:
     for sid in ids:
         sb.open(f"{BASE}/server/{sid}")
         sb.sleep(3)
+        fix_csrf(sb)
         txt0 = sb.get_text("body")
         log(sid, txt0[:500])
 
-        clicked = click(sb, "Renew")
+        clicked = click(sb, ["Renew", "Verlängern", "verlängern", "续期", "续订"])
         sb.sleep(2)
         txt = sb.get_text("body")
         log(sid, "弹窗", txt[:500])
@@ -109,19 +135,23 @@ with SB(**kwargs) as sb:
             # Renew 按钮都没点到，也看不到已满 → 失败
             fail(f"{sid}: 找不到可点击的 Renew 按钮，且页面没有 Maximum 14 days reached")
 
-        if not click(sb, "增加"):
-            fail(f"{sid}: 弹窗里找不到「增加」按钮")
+        # 弹窗确认按钮：中文 / 德语 / 英语
+        if not click(sb, ["增加", "hinzufügen", "verlängern", "Continue", "Confirm", "Add", "verlängern"]):
+            fail(f"{sid}: 弹窗里找不到确认按钮（增加/hinzufügen/…）")
 
         sb.sleep(3)
-        after = sb.get_text("body")
+        st = read_state(sb)
+        after = st["text"]
         log(sid, "续期后", after[:500])
-        if ("已续期" in after) or ("增加了" in after):
+        if st["csrf"]:
+            fail(f"{sid}: 面板返回 CSRF token mismatch（XSRF-TOKEN 过期/未同步）")
+        if st["renewed"]:
             log(sid, "续期成功")
             renewed.append(sid)
-        elif "Maximum 14 days reached" in after:
+        elif st["full"]:
             log(sid, "已满跳过")
             full.append(sid)
         else:
-            fail(f"{sid}: 点完「增加」后页面没有出现续期成功/已达上限 字样，不知道成没成")
+            fail(f"{sid}: 点完确认按钮后页面没有出现续期成功/已达上限 字样，不知道成没成")
 
     log("汇总: 续期", renewed, "已满", full)
