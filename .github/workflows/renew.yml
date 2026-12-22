@@ -43,7 +43,8 @@ jobs:
           COOKIE: ${{ secrets.COOKIE }}
         run: |
           # 使用 xvfb-run 来提供虚拟显示环境
-          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" python app.py
+          set -o pipefail
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" python app.py 2>&1 | tee run.log
 
       - name: TG 通知
         if: always()
@@ -53,7 +54,12 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           if [ -n "$TG_BOT_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
+            MSG="HostShip 续期: ${JOB_STATUS}"
+            if [ -f run.log ]; then
+              SUM=$(grep -E "汇总|FAIL|已续期|增加了|已满|Maximum" run.log | tail -2 | tr '\n' ' ' | cut -c1-300)
+              [ -n "$SUM" ] && MSG="${MSG} — ${SUM}"
+            fi
             curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
               --data-urlencode "chat_id=${TG_CHAT_ID}" \
-              --data-urlencode "text=HostShip 续期任务: ${JOB_STATUS}" > /dev/null || true
+              --data-urlencode "text=${MSG}" > /dev/null || true
           fi
