@@ -53,13 +53,4 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           JOB_STATUS: ${{ job.status }}
         run: |
-          if [ -n "$TG_BOT_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
-            MSG="HostShip 续期: ${JOB_STATUS}"
-            if [ -f run.log ]; then
-              SUM=$(grep -E "汇总|FAIL|已续期|增加了|已满|Maximum" run.log | tail -2 | tr '\n' ' ' | cut -c1-300)
-              [ -n "$SUM" ] && MSG="${MSG} — ${SUM}"
-            fi
-            curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
-              --data-urlencode "chat_id=${TG_CHAT_ID}" \
-              --data-urlencode "text=${MSG}" > /dev/null || true
-          fi
+          python3 notify.py
