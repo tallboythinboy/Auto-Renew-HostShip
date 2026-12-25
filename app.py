@@ -43,13 +43,16 @@ def read_state(sb):
 
 
 def fix_csrf(sb):
-    """Re-sync the XSRF-TOKEN (panel rotates it after page loads) into the axios header."""
+    """Panel renew API validates the meta csrf-token (X-CSRF-TOKEN), NOT the XSRF-TOKEN cookie."""
     try:
+        v = sb.execute_script(
+            "(function(){var m=document.querySelector('meta[name=csrf-token]');return m?m.content:''})()"
+        ) or ""
         sb.execute_script(
-            "(()=>{const m=document.cookie.match(/XSRF-TOKEN=([^;]+)/);"
-            "if(!m)return '';const v=decodeURIComponent(m[1]);"
-            "if(window.axios){window.axios.defaults.headers.common['X-XSRF-TOKEN']=v;}return v.length})()"
+            "(function(v){if(window.axios){window.axios.defaults.headers.common['X-CSRF-TOKEN']=v;"
+            "window.axios.defaults.headers.common['X-XSRF-TOKEN']=v;}})(" + json.dumps(v) + ")"
         )
+        log("csrf meta len", len(v))
     except Exception as e:
         log("fix_csrf err", e)
 
