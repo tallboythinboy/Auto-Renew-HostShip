@@ -130,7 +130,7 @@ with SB(**kwargs) as sb:
         txt = sb.get_text("body")
         log(sid, "弹窗", txt[:500])
 
-        if "Maximum 14 days reached" in txt:
+        if any(k in txt for k in ("Maximum 14 days reached", "maximale", "maximum von", "已达到 14 天上限", "已达到14天上限", "已达上限", "已满")):
             log(sid, "已满跳过")
             full.append(sid)
             continue
