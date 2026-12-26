@@ -125,6 +125,11 @@ with SB(**kwargs) as sb:
         txt0 = sb.get_text("body")
         log(sid, txt0[:500])
 
+        if any(k in txt0 for k in ("Maximum 14 days reached", "maximale", "maximum von", "已达到 14 天上限", "已达到14天上限", "已达上限", "已满")):
+            log(sid, "已满跳过（打开页面即已满）")
+            full.append(sid)
+            continue
+
         clicked = click(sb, ["Renew", "Verlängern", "verlängern", "续期", "续订"])
         sb.sleep(2)
         txt = sb.get_text("body")
