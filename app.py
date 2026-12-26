@@ -36,7 +36,7 @@ def click(sb, texts):
 def read_state(sb):
     """Current panel state, tolerant of the panel language (zh/en/de)."""
     t = sb.get_text("body") or ""
-    full = "Maximum 14 days reached" in t or "maximale" in t.lower() or "已达上限" in t or "已满" in t
+    full = "Maximum 14 days reached" in t or "maximale" in t.lower() or "maximum von" in t.lower() or "已达上限" in t or "已满" in t or "Maximum von 14 Tagen" in t
     ok = ("已续期" in t) or ("增加了" in t) or ("verlängert" in t.lower()) or ("hinzugefügt" in t.lower()) or ("renewed" in t.lower())
     return {"full": full, "renewed": ok, "csrf": "CSRF token mismatch" in t or "token mismatch" in t.lower(),
             "text": t}
