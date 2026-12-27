@@ -43,14 +43,31 @@ def read_state(sb):
 
 
 def fix_csrf(sb):
-    """Panel renew API validates the meta csrf-token (X-CSRF-TOKEN), NOT the XSRF-TOKEN cookie."""
+    """Panel renew API validates the meta csrf-token (X-CSRF-TOKEN), NOT the XSRF-TOKEN cookie.
+
+    The panel uses plain window.fetch / XHR, so setting axios defaults does nothing.
+    We patch fetch + XHR to inject X-CSRF-TOKEN from <meta name="csrf-token"> on same-origin
+    non-GET requests.
+    """
     try:
         v = sb.execute_script(
             "(function(){var m=document.querySelector('meta[name=csrf-token]');return m?m.content:''})()"
         ) or ""
         sb.execute_script(
-            "(function(v){if(window.axios){window.axios.defaults.headers.common['X-CSRF-TOKEN']=v;"
-            "window.axios.defaults.headers.common['X-XSRF-TOKEN']=v;}})(" + json.dumps(v) + ")"
+            "(function(v){"
+            "if(window.__csrfix) return 'already';"
+            "window.__csrfix=true;"
+            "var of=window.fetch;"
+            "window.fetch=function(input,init){"
+            "  init=init||{}; var m=(init&&init.method||'GET').toUpperCase();"
+            "  if(m!=='GET'&&m!=='HEAD'){ init.headers=init.headers||{};"
+            "    if(init.headers instanceof Headers){init.headers.set('X-CSRF-TOKEN',v);}else{init.headers['X-CSRF-TOKEN']=v;} }"
+            "  return of.call(this,input,init);};"
+            "var oo=XMLHttpRequest.prototype.open, os=XMLHttpRequest.prototype.send;"
+            "XMLHttpRequest.prototype.open=function(m,u){this.__m=(m||'').toUpperCase(); return oo.apply(this,arguments);};"
+            "XMLHttpRequest.prototype.send=function(){ if(this.__m!=='GET'){try{this.setRequestHeader('X-CSRF-TOKEN',v);}catch(e){}} return os.apply(this,arguments);};"
+            "if(window.axios){window.axios.defaults.headers.common['X-CSRF-TOKEN']=v;}"
+            "return 'patched';})(" + json.dumps(v) + ")"
         )
         log("csrf meta len", len(v))
     except Exception as e:
