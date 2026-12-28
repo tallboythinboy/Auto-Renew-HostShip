@@ -38,11 +38,7 @@ def read_state(sb):
     t = sb.get_text("body") or ""
     full = "Maximum 14 days reached" in t or "maximale" in t.lower() or "maximum von" in t.lower() or "已达上限" in t or "已满" in t or "Maximum von 14 Tagen" in t
     ok = ("已续期" in t) or ("增加了" in t) or ("verlängert" in t.lower()) or ("hinzugefügt" in t.lower()) or ("renewed" in t.lower())
-    csrf_hit = ("CSRF token mismatch" in t) or ("token mismatch" in t.lower())
-    # 若页面已显示成功/已满，则残留的 CSRF 提示视为旧 toast，不算失败
-    if full or ok:
-        csrf_hit = False
-    return {"full": full, "renewed": ok, "csrf": csrf_hit,
+    return {"full": full, "renewed": ok, "csrf": "CSRF token mismatch" in t or "token mismatch" in t.lower(),
             "text": t}
 
 
@@ -173,7 +169,24 @@ with SB(**kwargs) as sb:
         after = st["text"]
         log(sid, "续期后", after[:500])
         if st["csrf"]:
-            fail(f"{sid}: 面板返回 CSRF token mismatch（XSRF-TOKEN 过期/未同步）")
+            log(sid, "按钮触发 CSRF mismatch → 直接 POST renew API（带 meta token）")
+            res = sb.execute_script(
+                "(async()=>{try{"
+                "const sid=location.pathname.split('/').pop();"
+                "let uuid=null;"
+                "for(const k of Object.keys(localStorage)){ if(k.startsWith(sid+'-')||k.includes(sid)){ const p=k.split(':'); if(p.length>1&&/^[0-9a-f-]{36}$/.test(p[p.length-1])) {uuid=p[p.length-1];break;} } }"
+                "if(!uuid){const j=await (await fetch('/api/client/servers',{headers:{'Accept':'application/json'}})).json(); const s=(j.data||[]).find(x=>x.attributes.identifier===sid); if(s) uuid=s.attributes.uuid;}"
+                "if(!uuid) return 'no-uuid';"
+                "const m=document.querySelector('meta[name=csrf-token]');"
+                "const r=await fetch('/api/client/servers/'+uuid+'/renew',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':m.content},body:'{}'});"
+                "return r.status+' '+(await r.text()).slice(0,120);}catch(e){return 'err-'+e.message}})()"
+            )
+            log(sid, "POST renew:", res)
+            sb.sleep(2)
+            st = read_state(sb)
+            st["csrf"] = False if st.get("renewed") or st.get("full") else st.get("csrf", False)
+            if st["csrf"]:
+                fail(f"{sid}: 面板返回 CSRF token mismatch，直接 POST 也没成功: {res}")
         if st["renewed"]:
             log(sid, "续期成功")
             renewed.append(sid)
