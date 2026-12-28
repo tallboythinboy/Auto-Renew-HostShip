@@ -38,7 +38,11 @@ def read_state(sb):
     t = sb.get_text("body") or ""
     full = "Maximum 14 days reached" in t or "maximale" in t.lower() or "maximum von" in t.lower() or "已达上限" in t or "已满" in t or "Maximum von 14 Tagen" in t
     ok = ("已续期" in t) or ("增加了" in t) or ("verlängert" in t.lower()) or ("hinzugefügt" in t.lower()) or ("renewed" in t.lower())
-    return {"full": full, "renewed": ok, "csrf": "CSRF token mismatch" in t or "token mismatch" in t.lower(),
+    csrf_hit = ("CSRF token mismatch" in t) or ("token mismatch" in t.lower())
+    # 若页面已显示成功/已满，则残留的 CSRF 提示视为旧 toast，不算失败
+    if full or ok:
+        csrf_hit = False
+    return {"full": full, "renewed": ok, "csrf": csrf_hit,
             "text": t}
 
 
