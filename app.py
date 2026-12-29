@@ -170,21 +170,39 @@ with SB(**kwargs) as sb:
         log(sid, "续期后", after[:500])
         if st["csrf"]:
             log(sid, "按钮触发 CSRF mismatch → 直接 POST renew API（带 meta token）")
-            res = sb.execute_script(
-                "(async()=>{try{"
-                "const sid=location.pathname.split('/').pop();"
-                "let uuid=null;"
-                "for(const k of Object.keys(localStorage)){ if(k.startsWith(sid+'-')||k.includes(sid)){ const p=k.split(':'); if(p.length>1&&/^[0-9a-f-]{36}$/.test(p[p.length-1])) {uuid=p[p.length-1];break;} } }"
-                "if(!uuid){const j=await (await fetch('/api/client/servers',{headers:{'Accept':'application/json'}})).json(); const s=(j.data||[]).find(x=>x.attributes.identifier===sid); if(s) uuid=s.attributes.uuid;}"
+            # seleniumbase execute_script 不 await promise → 用同步 XHR
+            js = (
+                "(function(){try{"
+                "var sid=location.pathname.split('/').pop();"
+                "var uuid=null;"
+                "var ks=Object.keys(localStorage);"
+                "for(var i=0;i<ks.length;i++){var k=ks[i]; if(k.indexOf(sid)>=0){var p=k.split(':'); var q=p[p.length-1];"
+                " if(/^[0-9a-f-]{36}$/.test(q)){uuid=q;break;} }}"
+                "if(!uuid){var xh=new XMLHttpRequest(); xh.open('GET','/api/client/servers',false);"
+                " xh.setRequestHeader('Accept','application/json'); xh.send();"
+                " try{var j=JSON.parse(xh.responseText); var a=j.data||[];"
+                "  for(var i=0;i<a.length;i++){ if(a[i].attributes.identifier===sid){ uuid=a[i].attributes.uuid; break; } }"
+                " }catch(e){} }"
                 "if(!uuid) return 'no-uuid';"
-                "const m=document.querySelector('meta[name=csrf-token]');"
-                "const r=await fetch('/api/client/servers/'+uuid+'/renew',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':m.content},body:'{}'});"
-                "return r.status+' '+(await r.text()).slice(0,120);}catch(e){return 'err-'+e.message}})()"
+                "var m=document.querySelector('meta[name=csrf-token]');"
+                "if(!m) return 'no-meta';"
+                "var x=new XMLHttpRequest();"
+                "x.open('POST','/api/client/servers/'+uuid+'/renew',false);"
+                "x.setRequestHeader('Content-Type','application/json');"
+                "x.setRequestHeader('Accept','application/json');"
+                "x.setRequestHeader('X-CSRF-TOKEN', m.content);"
+                "x.send('{}');"
+                "return x.status+' '+String(x.responseText||'').slice(0,120);"
+                "}catch(e){return 'err-'+e.message}})()"
             )
+            res = sb.execute_script(js)
             log(sid, "POST renew:", res)
             sb.sleep(2)
             st = read_state(sb)
             st["csrf"] = False if st.get("renewed") or st.get("full") else st.get("csrf", False)
+            # 不管页面有没有「已续期」字样，只要 HTTP 200/204 → 视为成功
+            if isinstance(res, str) and (res.startswith("200") or res.startswith("204")):
+                st["renewed"] = True
             if st["csrf"]:
                 fail(f"{sid}: 面板返回 CSRF token mismatch，直接 POST 也没成功: {res}")
         if st["renewed"]:
