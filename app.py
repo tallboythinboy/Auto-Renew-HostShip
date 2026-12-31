@@ -201,6 +201,12 @@ with SB(**kwargs) as sb:
             )
             res = sb.execute_script(js)
             log(sid, "POST renew:", res)
+            if isinstance(res, str) and res.startswith("419"):
+                log(sid, "419 → 重新加载页面后重试")
+                sb.open(f"{BASE}/server/{sid}")
+                sb.sleep(4)
+                res = sb.execute_script(js)
+                log(sid, "POST renew retry:", res)
             sb.sleep(2)
             st = read_state(sb)
             st["csrf"] = False if st.get("renewed") or st.get("full") else st.get("csrf", False)
