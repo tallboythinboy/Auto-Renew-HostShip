@@ -188,6 +188,7 @@ with SB(**kwargs) as sb:
                 "var m=document.querySelector('meta[name=csrf-token]');"
                 "if(!m) return 'no-meta';"
                 "var xc='';try{xc=decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/)||[])[1]||'');}catch(e){}"
+                "if(!xc){try{var g=new XMLHttpRequest(); g.open('GET','/api/client/servers',false); g.setRequestHeader('Accept','application/json'); g.send(); xc=decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/)||[])[1]||'');}catch(e){}}"
                 "var x=new XMLHttpRequest();"
                 "x.open('POST','/api/client/servers/'+uuid+'/renew',false);"
                 "x.setRequestHeader('Content-Type','application/json');"
