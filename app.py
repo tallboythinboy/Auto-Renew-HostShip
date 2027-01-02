@@ -168,8 +168,10 @@ with SB(**kwargs) as sb:
         st = read_state(sb)
         after = st["text"]
         log(sid, "续期后", after[:500])
-        if st["csrf"]:
-            log(sid, "按钮触发 CSRF mismatch → 直接 POST renew API（带 meta token）")
+        # 无论 UI 是否报 CSRF，都直接用同页的 meta token + XSRF cookie 再 POST 一次（幂等：
+        # 已到 14 天上限时返回 400 "cannot add more than 14 days"，视为已满）。
+        if True:
+            log(sid, "直接 POST renew API（meta token + XSRF cookie）")
             # seleniumbase execute_script 不 await promise → 用同步 XHR
             js = (
                 "(function(){try{"
@@ -213,6 +215,9 @@ with SB(**kwargs) as sb:
             # 不管页面有没有「已续期」字样，只要 HTTP 200/204 → 视为成功
             if isinstance(res, str) and (res.startswith("200") or res.startswith("204")):
                 st["renewed"] = True
+            # 400 + "cannot add more than 14 days" → 已满（不是失败）
+            if isinstance(res, str) and res.startswith("400") and ("14 days" in res or "14 Tagen" in res or "14 天" in res or "14 Tage" in res):
+                st["full"] = True
             if st["csrf"]:
                 fail(f"{sid}: 面板返回 CSRF token mismatch，直接 POST 也没成功: {res}")
         if st["renewed"]:
