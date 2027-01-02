@@ -89,6 +89,11 @@ with SB(**kwargs) as sb:
         for part in ck.split(";"):
             if "=" in part:
                 n, v = part.strip().split("=", 1)
+                # 旧 secret 里的 XSRF-TOKEN / session 可能已过期：带着它们会让 Laravel 解出
+                # 旧 token → 每个 POST 都 419。只注入长期凭据，让服务器重新签发 session。
+                if n in ("XSRF-TOKEN", "jexactyl_session", "laravel_session"):
+                    log("跳过旧 cookie", n)
+                    continue
                 try:
                     sb.add_cookie({"name": n, "value": v, "domain": "panel.host-ship.com", "path": "/"})
                 except Exception as e:
